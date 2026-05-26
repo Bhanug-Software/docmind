@@ -16,7 +16,7 @@ Upload any PDF document and ask questions about it. DocMind retrieves the most r
 | UI | Chainlit |
 | API | FastAPI |
 | Package Manager | uv |
-| Observability | LangSmith (coming soon) |
+| Observability | LangSmith  |
 | Containerization | Docker Compose |
 
 
