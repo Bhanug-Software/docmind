@@ -17,10 +17,6 @@ class Settings(BaseSettings):
     qdrant_url: str = Field(default="http://localhost:6333")
     qdrant_api_key: str = Field(default="")
 
-    # Observability
-    langsmith_api_key: str = Field(default="")
-    langsmith_project: str = Field(default="docmind")
-
     # App
     app_env: str = Field(default="development")
     log_level: str = Field(default="DEBUG")

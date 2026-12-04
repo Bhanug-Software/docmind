@@ -16,7 +16,6 @@ Upload any PDF document and ask questions about it. DocMind retrieves the most r
 | UI | Chainlit |
 | API | FastAPI |
 | Package Manager | uv |
-| Observability | LangSmith  |
 | Containerization | Docker Compose |
 
 
@@ -142,9 +141,8 @@ Test all endpoints directly in the browser — no extra tools needed.
 | Chainlit UI — chat interface, file upload, connected to FastAPI | Done |
 | FastAPI backend — health, ingest, ask endpoints | Done |
 | Docker Compose — single command startup | Done |
-| LangSmith — agent observability and tracing | Coming soon |
 | Deployment — public URL | Coming soon |
 
 ## Status
 
-Active development — FastAPI backend, Chainlit UI, and Docker Compose complete. LangSmith observability and deployment next.
+Active development — FastAPI backend, Chainlit UI, and Docker Compose complete. Deployment next.
