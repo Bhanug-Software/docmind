@@ -44,9 +44,8 @@ def clear_collection():
     logger.info(f"Recreated Qdrant collection: {COLLECTION_NAME}")
 
 
-def store_chunks(chunks: list[DocumentChunk]):
-    create_collection()
-
+def store_chunks(chunks: list[DocumentChunk], replace: bool = False):
+    """Embed and store chunks. With replace=True, existing data is deleted first."""
     points = []
     for chunk in chunks:
         embedding = get_embedding(chunk.content)
@@ -63,6 +62,12 @@ def store_chunks(chunks: list[DocumentChunk]):
         )
         points.append(point)
         logger.debug(f"Prepared chunk {chunk.chunk_index + 1} of {chunk.total_chunks}")
+
+    # Only touch the stored data once every embedding has succeeded
+    if replace:
+        clear_collection()
+    else:
+        create_collection()
 
     client.upsert(
         collection_name=COLLECTION_NAME,

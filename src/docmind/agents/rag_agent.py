@@ -38,7 +38,7 @@ def check_node(state: RAGState) -> dict:
         return {"has_context": True, "chunks": good_chunks}
     else:
         logger.warning(f"Context check FAILED — no chunks above score threshold {SCORE_THRESHOLD}")
-        return {"has_context": False}
+        return {"has_context": False, "chunks": []}
 
 
 def rephrase_node(state: RAGState) -> dict:
