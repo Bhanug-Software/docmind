@@ -21,6 +21,25 @@ services:
     depends_on:
       - qdrant
 
+  mcp:
+    build: .
+    command: uv run python mcp_server.py --transport http
+    ports:
+      # Only this computer can connect. The server has no login yet.
+      - "127.0.0.1:8090:8090"
+    env_file:
+      - .env
+    environment:
+      - QDRANT_URL=http://qdrant:6333
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=8090
+      # ingest_document reads only PDFs inside the mounted data folder
+      - MCP_INGEST_ROOT=/app/data
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - qdrant
+
   ui:
     build: .
     command: uv run chainlit run app.py --host 0.0.0.0 --port 8001

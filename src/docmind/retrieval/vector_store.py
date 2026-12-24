@@ -1,5 +1,13 @@
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    FilterSelector,
+    MatchValue,
+    PointStruct,
+    VectorParams,
+)
 from src.docmind.ingestion.models import DocumentChunk
 from src.docmind.retrieval.embeddings import get_embedding, EMBEDDING_DIMENSIONS
 from src.docmind.config.settings import settings
@@ -44,8 +52,21 @@ def clear_collection():
     logger.info(f"Recreated Qdrant collection: {COLLECTION_NAME}")
 
 
-def store_chunks(chunks: list[DocumentChunk], replace: bool = False):
-    """Embed and store chunks. With replace=True, existing data is deleted first."""
+def collection_exists() -> bool:
+    return any(c.name == COLLECTION_NAME for c in client.get_collections().collections)
+
+
+def _document_filter(document_name: str) -> Filter:
+    return Filter(must=[FieldCondition(key="document_name", match=MatchValue(value=document_name))])
+
+
+def store_chunks(chunks: list[DocumentChunk], replace: bool = False, replace_document: bool = False):
+    """Embed and store chunks.
+
+    replace=True deletes every stored document first.
+    replace_document=True deletes only the earlier chunks of the same document,
+    so ingesting a file twice does not store it twice.
+    """
     points = []
     for chunk in chunks:
         embedding = get_embedding(chunk.content)
@@ -68,6 +89,9 @@ def store_chunks(chunks: list[DocumentChunk], replace: bool = False):
         clear_collection()
     else:
         create_collection()
+        if replace_document:
+            for name in {chunk.document_name for chunk in chunks}:
+                delete_document(name)
 
     client.upsert(
         collection_name=COLLECTION_NAME,
@@ -77,7 +101,50 @@ def store_chunks(chunks: list[DocumentChunk], replace: bool = False):
     logger.info(f"Stored {len(points)} chunks in Qdrant")
 
 
+def delete_document(document_name: str) -> int:
+    """Delete every chunk of one document. Returns how many chunks were deleted."""
+    if not collection_exists():
+        return 0
+
+    doc_filter = _document_filter(document_name)
+    count = client.count(collection_name=COLLECTION_NAME, count_filter=doc_filter, exact=True).count
+
+    if count:
+        client.delete(collection_name=COLLECTION_NAME, points_selector=FilterSelector(filter=doc_filter))
+        logger.info(f"Deleted {count} chunks of document: {document_name}")
+
+    return count
+
+
+def list_documents() -> list[dict]:
+    """Return each stored document's name and number of chunks, sorted by name."""
+    if not collection_exists():
+        return []
+
+    counts: dict[str, int] = {}
+    offset = None
+    while True:
+        points, offset = client.scroll(
+            collection_name=COLLECTION_NAME,
+            with_payload=["document_name"],
+            with_vectors=False,
+            limit=256,
+            offset=offset,
+        )
+        for point in points:
+            name = point.payload["document_name"]
+            counts[name] = counts.get(name, 0) + 1
+        if offset is None:
+            break
+
+    return [{"document_name": name, "chunks": counts[name]} for name in sorted(counts)]
+
+
 def search_chunks(query: str, top_k: int = 5, score_threshold: float = 0.15) -> list[dict]:
+    if not collection_exists():
+        logger.warning("Search called before any document was ingested")
+        return []
+
     query_embedding = get_embedding(query)
 
     results = client.query_points(

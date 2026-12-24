@@ -15,6 +15,7 @@ Upload any PDF document and ask questions about it. DocMind retrieves the most r
 | Embeddings | OpenAI text-embedding-3-small |
 | UI | Chainlit |
 | API | FastAPI |
+| MCP server | MCP Python SDK (FastMCP), stdio and Streamable HTTP |
 | Package Manager | uv |
 | Containerization | Docker Compose |
 
@@ -53,8 +54,10 @@ Open `http://localhost:8001` in your browser, upload a PDF, and start asking que
 docmind/
 ├── api.py                  # FastAPI backend (REST API)
 ├── app.py                  # Chainlit UI
+├── mcp_server.py           # MCP server entry point (Claude, Cursor, any MCP client)
 ├── src/docmind/
 │   ├── config/             # Settings and environment variables (Pydantic Settings)
+│   ├── mcp_server.py       # MCP tools: search, ask, list, ingest, delete
 │   ├── utils/              # Shared logger (Loguru)
 │   ├── ingestion/          # Document parsing (Docling) and chunking
 │   ├── retrieval/          # Vector embeddings (OpenAI) and Qdrant search
@@ -128,6 +131,71 @@ http://localhost:8080/docs
 
 Test all endpoints directly in the browser — no extra tools needed.
 
+## Use DocMind from Claude, Cursor or any MCP client
+
+DocMind is also an [MCP](https://modelcontextprotocol.io) server, so AI assistants can search your documents directly.
+
+| Tool | What it does | Calls an LLM? |
+|---|---|---|
+| `search_documents` | Returns the passages that best match a query, with document name and score | No |
+| `ask_documents` | Answers with DocMind's RAG agent (retrieve, check, rephrase, answer) | Yes (Claude) |
+| `list_documents` | Lists stored documents and their chunk counts | No |
+| `ingest_document` | Parses, chunks, embeds and stores a PDF from an absolute path. Re-ingesting replaces the old version | No (embeddings only) |
+| `delete_document` | Removes one document | No |
+
+Qdrant must be running first:
+
+```bash
+docker compose up -d qdrant
+```
+
+### Claude Code
+
+```bash
+claude mcp add docmind -- uv --directory /absolute/path/to/docmind run python mcp_server.py
+```
+
+### Cursor (`~/.cursor/mcp.json`) and Claude Desktop (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "docmind": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/docmind", "run", "python", "mcp_server.py"]
+    }
+  }
+}
+```
+
+Claude Desktop starts servers with a short `PATH`. If it cannot find `uv`, use its full path (`which uv`, for example `/opt/homebrew/bin/uv`).
+
+### Over HTTP (one shared server)
+
+```bash
+uv run python mcp_server.py --transport http      # http://127.0.0.1:8090/mcp
+# or, with Docker:
+docker compose up -d qdrant mcp
+
+claude mcp add --transport http docmind http://localhost:8090/mcp
+```
+
+The HTTP server has no login yet, so it only listens on this computer. In Docker, `ingest_document` reads only PDFs inside the mounted `data/` folder (`MCP_INGEST_ROOT`), for example `/app/data/uploads/guide.pdf`.
+
+### Try it with the MCP Inspector
+
+```bash
+npx @modelcontextprotocol/inspector uv --directory /absolute/path/to/docmind run python mcp_server.py
+```
+
+## Tests
+
+```bash
+uv run pytest
+```
+
+The tests run the MCP server through a real in-memory MCP client session, and the vector store against Qdrant's in-memory mode with fake embeddings, so they need no Docker, network or API keys.
+
 ## Build Progress
 
 | Feature | Status |
@@ -141,6 +209,7 @@ Test all endpoints directly in the browser — no extra tools needed.
 | Chainlit UI — chat interface, file upload, connected to FastAPI | Done |
 | FastAPI backend — health, ingest, ask endpoints | Done |
 | Docker Compose — single command startup | Done |
+| MCP server — Claude Code, Claude Desktop, Cursor; stdio and HTTP | Done |
 | Deployment — public URL | Coming soon |
 
 ## Status
